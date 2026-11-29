@@ -213,6 +213,21 @@ const CATALOG = {
     why: 'Played often in 2026 · Seattle opened with the first three',
     extra: ['Blending','Voices','Feeling Bless','Stabbed','Positive Intervention','Desire','Tribute','Blood Moon','Chug','Ski','Morning Glory (Oasis cover)']
   },
+  'Wishy': {
+    tour: ['Planet Popstar','Persuasion','Love on the Outside','Sick Sweet','Spinning',"You're Not Serious",'Mona Lisa','Headscratcher','Lovesick','Happy Days','All the Rage','Shift'],
+    why: 'Same opening 12 at Lincoln Hall, X-Ray Arcade and 7th St Entry in late October',
+    extra: ['Covergirl','Sensational','Spit','Party World','Freak 99','Blitz','Kiss Kiss Kiss','Honey','Too True','Triple Seven','Busted','Little While','Donut','Fly','Calm Before the Storm']
+  },
+  'The Umbrellas': {
+    tour: ['Dreams','Echoes','Clarion','Near You','Party','When You Find Out','Toe the Line','Goodbye','Write It in the Sky','Galine'],
+    why: 'Their last full posted set (San Francisco, Dec 2025)',
+    extra: ['Three Cheers!','Say What You Mean','Games','Gone','Lonely','Autumn','Happy',"It's True",'She Buys Herself Flowers','Pictures','Never Available','Summer','City Song','A.M.','PM']
+  },
+  'Touch Girl Apple Blossom': {
+    tour: [], rotate: false,
+    why: 'No posted setlists yet · songs from Graceful and the EP',
+    extra: ['Sidewalk','Vacation','The Springtime Reminds Me Of…',"I'm Lucky I Found You"]
+  },
   'Basement': {
     tour: ['Time Waster','Deadweight','The Way I Feel','Covet','Spoiled','Bad Apple',"Brother's Keeper",'WIRED','Are You the One','Embrace','Aquasun','Whole','Earl Grey','Head Alight','Broken by Design',"Summer's Colour",'Crickets Throw Their Voice','Pine','Promise Everything'],
     why: 'Berkeley Oct 24 setlist order',
@@ -226,6 +241,9 @@ const PRESETS = () => [
     actIdx: 0, items: [], newestFirst: true, ended: false },
   { id: 'show-2026-11-04-liberty-hall', date: '2026-11-04', venue: 'Liberty Hall', city: 'Lawrence, KS',
     acts: ['Lowertown','Big Boy','High Vis','Basement'].map((n,i)=>({id:'a'+(i+1), name:n})),
+    actIdx: 0, items: [], newestFirst: true, ended: false },
+  { id: 'show-2026-11-29-bottleneck', date: '2026-11-29', venue: 'The Bottleneck', city: 'Lawrence, KS',
+    acts: ['Touch Girl Apple Blossom','The Umbrellas','Wishy'].map((n,i)=>({id:'w'+(i+1), name:n})),
     actIdx: 0, items: [], newestFirst: true, ended: false }
 ];
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
