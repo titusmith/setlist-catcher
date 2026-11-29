@@ -223,10 +223,10 @@ const CATALOG = {
     why: 'Their last full posted set (San Francisco, Dec 2025)',
     extra: ['Three Cheers!','Say What You Mean','Games','Gone','Lonely','Autumn','Happy',"It's True",'She Buys Herself Flowers','Pictures','Never Available','Summer','City Song','A.M.','PM']
   },
-  'Touch Girl Apple Blossom': {
+  'Various Blonde': {
     tour: [], rotate: false,
-    why: 'No posted setlists yet · songs from Graceful and the EP',
-    extra: ['Sidewalk','Vacation','The Springtime Reminds Me Of…',"I'm Lucky I Found You"]
+    why: 'Kansas City band · no posted setlists · songs from their Bandcamp',
+    extra: ['Love Is How We Will Survive','Poverty Line','Silent Partner',"Couldn't Love Me",'Raw','Turn It Up','Obtuse','Too Many Secrets','Smoke','Love Fool','Experience Street','Blind Samurai','375','Summer High','Sweet Tooth','The Dirty News']
   },
   'Basement': {
     tour: ['Time Waster','Deadweight','The Way I Feel','Covet','Spoiled','Bad Apple',"Brother's Keeper",'WIRED','Are You the One','Embrace','Aquasun','Whole','Earl Grey','Head Alight','Broken by Design',"Summer's Colour",'Crickets Throw Their Voice','Pine','Promise Everything'],
@@ -243,7 +243,7 @@ const PRESETS = () => [
     acts: ['Lowertown','Big Boy','High Vis','Basement'].map((n,i)=>({id:'a'+(i+1), name:n})),
     actIdx: 0, items: [], newestFirst: true, ended: false },
   { id: 'show-2026-11-29-bottleneck', date: '2026-11-29', venue: 'The Bottleneck', city: 'Lawrence, KS',
-    acts: ['Touch Girl Apple Blossom','The Umbrellas','Wishy'].map((n,i)=>({id:'w'+(i+1), name:n})),
+    acts: ['Various Blonde','The Umbrellas','Wishy'].map((n,i)=>({id:'w'+(i+1), name:n})),
     actIdx: 0, items: [], newestFirst: true, ended: false }
 ];
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -1437,7 +1437,11 @@ function route(){
   let shows = null, cur = null, lastDay = null;
   try { shows = await DB.get('kv','shows'); cur = await DB.get('kv','currentId'); lastDay = await DB.get('kv','lastDay'); S.settings = (await DB.get('kv','settings')) || {}; } catch(e){}
   if (!Array.isArray(shows)) { shows = []; try { const old = await DB.get('kv','show'); if (old) shows.push(old); } catch(e){} }
-  for (const p of PRESETS()) if (!shows.some(x => x.id === p.id)) shows.push(p);
+  for (const p of PRESETS()) {
+    const have = shows.find(x => x.id === p.id);
+    if (!have) shows.push(p);
+    else if (!have.items.length && have.acts.map(a => a.name).join() !== p.acts.map(a => a.name).join()) { have.acts = p.acts; have.actIdx = 0; } // bill changed before anything was logged
+  }
   S.shows = shows;
   // First open on a show day jumps to that day's show; otherwise reopen where you left off.
   const today = localDay(), tonight = shows.find(x => x.date === today);
