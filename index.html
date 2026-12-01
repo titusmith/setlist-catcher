@@ -110,6 +110,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .opt .w{font-size:12px;color:var(--muted)}
 .opt.sm{min-height:48px}.opt.sm .t{font-size:15px;font-weight:400}
 .opt .tag{font-size:12px;color:var(--muted);flex:none}
+.opt .showicon{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.opt.cur .showicon{color:var(--fg)}
 .opt.next .t::after{content:" · next up";font-family:var(--mono);font-size:11px;font-weight:400;color:var(--muted)}
 .wide{width:100%;min-height:52px;border-radius:12px;border:1px solid var(--line-strong);background:transparent;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px}
 .solid{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:600}
@@ -309,6 +311,8 @@ const I = {
   trash:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   up:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
   grip:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
+  eye:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  checkc:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor" stroke="none"/><path d="M7.5 12.5l3 3 6-6.5" stroke="var(--bg)" stroke-width="2.4"/></svg>',
   pen:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></svg>',
   flag:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h11l-1.5 4L16 12H5"/></svg>',
   gear:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -668,13 +672,13 @@ function showsHTML(){
   const list = S.shows.slice().sort((a,b) => a.date.localeCompare(b.date)), today = localDay();
   const recording = S.show.items.some(i => i.recording);
   return `<div class="scrim" data-a="closeSheet"><div class="sheet tall" data-stop>
-    <div class="sh-head"><div class="sh-title"><div><div class="eyebrow">Your shows</div><h2>Shows</h2></div><button class="x" data-a="closeSheet" aria-label="Close">${I.x}</button></div></div>
+    <div class="sh-head"><div class="sh-title"><div><div class="eyebrow">History</div><h2>Shows</h2></div><button class="x" data-a="closeSheet" aria-label="Close">${I.x}</button></div></div>
     <div class="sh-body">
       ${list.map(x => { const n = x.items.length, cur = x.id === S.show.id;
         const when = new Date(x.date+'T12:00').toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'}) + (x.date === today ? ' · tonight' : '');
-        return `<button class="opt" data-a="openShow" data-id="${x.id}" ${recording && !cur ? 'disabled style="opacity:.4"' : ''}>
+        return `<button class="opt${cur ? ' cur' : ''}" data-a="openShow" data-id="${x.id}" aria-label="${esc(headliner(x))}, ${esc(when)}${cur ? ', open now' : '. Open this show'}" ${cur ? 'aria-current="true"' : ''} ${recording && !cur ? 'disabled style="opacity:.4"' : ''}>
           <span style="min-width:0"><span class="t">${esc(headliner(x))}</span><br><span class="w">${esc(when)} · ${esc(x.venue)} · ${n} song${n===1?'':'s'}</span></span>
-          <span class="tag">${cur ? 'Open now' : 'Open'}</span></button>`; }).join('')}
+          <span class="showicon">${cur ? I.checkc : I.eye}</span></button>`; }).join('')}
       ${recording ? '<p class="note" style="margin-top:12px">A clip is recording. Switch shows when it finishes.</p>' : ''}
       ${S.newShow ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:20px">
           <div class="eyebrow">New show</div>
