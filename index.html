@@ -57,7 +57,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .cap.big{width:min(260px,70vw);height:min(260px,70vw);font-size:22px}
 .cap.dock{width:148px;height:148px;font-size:17px}
 .cap.holding{transform:scale(.95)}
-.cap.listening{background:var(--bg);color:var(--fg);border-color:var(--rec)}
+.cap{position:relative}
+.cap.listening{background:var(--bg);color:var(--fg);border-color:var(--line-strong)}
+.cap .ring{position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);transform:rotate(-90deg);pointer-events:none;overflow:visible}
+.cap .ring circle{fill:none;stroke:var(--rec);stroke-width:8px;r:calc(50% - 4px);stroke-dasharray:100;stroke-dashoffset:0;animation:drain linear forwards}
+@keyframes drain{to{stroke-dashoffset:-100}}
+@media (prefers-reduced-motion: reduce){.cap .ring circle{animation-timing-function:steps(20)}}
 .cap .sub{font-family:var(--mono);font-size:12px;font-weight:400}
 .hint{font-size:11px;color:var(--muted)}
 
@@ -134,6 +139,10 @@ textarea,.field{width:100%;padding:12px 14px;border-radius:10px;border:1px solid
 [data-drag].dragging{position:relative;z-index:5;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.55);background:var(--raised)}
 [data-drag].dragging .grip{color:var(--fg)}
 body.dragging-now{user-select:none;-webkit-user-select:none}
+.orderbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+.orderbar .note{margin:0;font-size:12px}
+.chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.dragbox.editing .drow{background:var(--surface)}
 .emptyact{padding:12px 0;font-size:12px;color:var(--faint);border-bottom:1px solid var(--line)}
 .acts2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .acts2 .wide{width:auto;min-height:44px;font-size:14px}
@@ -329,7 +338,8 @@ async function recordClip(item){
     if (blob.size) { item.clipId = 'c-' + item.id; item.clipType = blob.type; try { await DB.put('clips', item.clipId, blob); } catch(e){ item.clipErr = 'Clip too big to store'; } }
     item.recording = false; save(); render();
   };
-  rec.start(1000);
+  rec.start(1000); item.recStart = Date.now();
+  const ringC = document.querySelector('#cap .ring circle'); if (ringC) ringC.style.animationDelay = '0ms';
   setTimeout(() => rec.state !== 'inactive' && rec.stop(), CLIP_MS);
 }
 let player = null;
@@ -416,6 +426,14 @@ function setlistText(){
 /* ---------- render ---------- */
 const app = document.getElementById('app'), layer = document.getElementById('layer');
 function renderView(){
+  const keep = {}; for (const sel of ['.sl', '#tl']) { const el = app.querySelector(sel); if (el) keep[sel] = el.scrollTop; }
+  const same = S.lastView === S.view && S.lastShow === (S.show && S.show.id);
+  S.lastView = S.view; S.lastShow = S.show && S.show.id;
+  renderViewInner();
+  if (same) for (const [sel, top] of Object.entries(keep)) { const el = app.querySelector(sel); if (el) el.scrollTop = top; }
+}
+function renderViewInner(){
+  if (S.view !== 'setlist') S.editOrder = false;
   if (S.view === 'capture') renderCapture(); else if (S.view === 'setlist') renderSetlist(); else if (S.view === 'spotify') renderSpotify(); else if (S.view === 'review') renderReview();
 }
 function render(){ renderView(); renderLayer(); }
@@ -437,7 +455,10 @@ function renderCapture(){
     <button class="where" data-a="shows" aria-label="Switch show. Now: ${esc(s.venue)}">${esc(s.venue)}<br>${new Date(s.date+'T12:00').toLocaleDateString([], {month:'short', day:'numeric'})} ▾</button>
     <button class="tbtn" data-a="endShow">End show</button>
   </div>`;
-  const label = recording ? `Listening…<span class="sub">20 sec clip</span>` : (S.holding ? 'Keep holding…' : 'Tap when a<br>song starts');
+  const recIt = s.items.find(i=>i.recording);
+  // The red ring drains over the 20 seconds; the delay keeps it in step when the screen redraws mid-clip.
+  const ring = recIt ? `<svg class="ring" aria-hidden="true"><circle cx="50%" cy="50%" pathLength="100" style="animation-duration:${CLIP_MS}ms;animation-delay:-${Math.min(CLIP_MS, Date.now() - (recIt.recStart || recIt.ts))}ms"></circle></svg>` : '';
+  const label = recording ? `${ring}Listening…<span class="sub">20 sec clip</span>` : (S.holding ? 'Keep holding…' : 'Tap when a<br>song starts');
   const capCls = (recording?' listening':'') + (S.holding?' holding':'');
   let body;
   if (!s.items.length) {
@@ -487,15 +508,16 @@ function renderStatus(){
 }
 function renderSetlist(){
   const s = S.show, its = orderedItems(), sug = analyzeAll();
+  const ans = new Map(bandNames(s).map(b => [b, analyze(s, b)])), anOf = it => ans.get((actById(it.actId) || {}).name);
   const unk = its.filter(i=>!i.title).length;
   const groups = s.acts.map(a => {
     const list = its.filter(i=>i.actId===a.id);
-    return `<h3 class="acth" data-drag-head data-act="${a.id}"><span>${esc(actLabel(a))}</span>${flagBtn(a)}</h3>` + list.map((it,i)=>{ const g = !it.title && sug.get(it.id); const gt = g && g.title;
-      return `<div class="drow" data-drag data-id="${it.id}"><span class="grip" data-grip title="Drag to reorder">${I.grip}</span><button class="srow" data-a="item" data-id="${it.id}">
+    return `<h3 class="acth" data-drag-head data-act="${a.id}"><span>${esc(actLabel(a))}</span>${flagBtn(a)}</h3>` + list.map((it,i)=>{ const g = sug.get(it.id); const gt = !it.title && g && g.title;
+      return `<div class="drow" data-drag data-id="${it.id}">${S.editOrder ? `<span class="grip" data-grip title="Drag to reorder" aria-label="Drag ${esc(it.title || 'song ' + (i+1))} to reorder">${I.grip}</span>` : ''}<button class="srow" data-a="item" data-id="${it.id}">
       <span class="mono" style="width:22px;flex:none;font-size:13px;color:var(--muted)">${i+1}</span>
       <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="t${gt?' sug':''}">${esc(it.title || (gt ? gt + '?' : 'Song ' + (i+1) + '?'))}</span>
       <span class="m">${esc([it.ts ? fmtTime(it.ts) : '', it.missed ? 'missed · from setlist.fm' : it.manual?'manually entered':(it.clipId?'clip saved':(it.clipErr||'')), it.note?'“'+it.note+'”':'', it.voiceId?'voice note':''].filter(Boolean).join(' · '))}</span></span>
-      <span class="pill${it.title?'':gt?'':' need'}">${it.title?(it.missed?'Added':it.manual?'You picked':'Named'):(gt?'Suggested':'Name it')}</span></button></div>`; }).join('')
+      ${(() => { const an = anOf(it), d = an && g ? describe({ type:'row', row: g, it }, an) : null; return `<span class="pill ${d ? d.cls : (it.title ? '' : 'need')}">${esc(d ? d.pill : (it.title ? 'You named it' : 'Unnamed'))}</span>`; })()}</button></div>`; }).join('')
       + (a.incomplete ? `<div class="gapline">Incomplete set · some songs weren’t logged</div>` : '');
   }).join('');
   const st = its.length ? reviewStats() : null;
@@ -508,7 +530,7 @@ function renderSetlist(){
       <h1>${esc(s.venue)} · ${new Date(s.date+'T12:00').toLocaleDateString([], {month:'short', day:'numeric', year:'numeric'})}</h1>
       <div class="summary">${its.length} song${its.length===1?'':'s'}${unk ? ' · ' + unk + ' still to name' : ''} · tap any song to edit</div>
       ${rv}
-      ${its.length ? `<div class="dragbox" data-dragbox="songs">${groups}</div><p class="note" style="margin-top:10px">Hold and drag a song to move it, even to another act.</p>` : '<p class="note" style="margin-top:20px">Nothing captured yet. Go back to the show and tap when a song starts.</p>'}
+      ${its.length ? `<div class="orderbar"><span class="note">${S.editOrder ? 'Drag the handles to move songs, even to another act.' : ''}</span><button class="chip${S.editOrder ? ' on' : ''}" data-a="editOrder" aria-pressed="${!!S.editOrder}">${S.editOrder ? 'Done' : 'Edit order'}</button></div><div class="dragbox${S.editOrder ? ' editing' : ''}" data-dragbox="songs">${groups}</div>` : '<p class="note" style="margin-top:20px">Nothing captured yet. Go back to the show and tap when a song starts.</p>'}
       <h3>For setlist.fm</h3>
       <div class="box" id="sltext">${esc(setlistText())}</div>
       <div class="actions">
@@ -519,7 +541,7 @@ function renderSetlist(){
         <button class="wide" data-a="askReset" style="margin-top:12px;color:var(--muted)">Clear all captures and start over</button>
       </div>
     </div></div>`;
-  bindDrag(app.querySelector('[data-dragbox="songs"]'), dropSongs);
+  if (S.editOrder) bindDrag(app.querySelector('[data-dragbox="songs"]'), dropSongs);
 }
 function renderLayer(){
   let h = '';
@@ -588,7 +610,7 @@ function billHTML(){
         <button class="mini" data-a="actRename" data-i="${i}" aria-label="Rename ${esc(a.name)}">Aa</button>
         <button class="mini" data-a="actRemove" data-i="${i}" aria-label="Remove ${esc(a.name)}" ${s.items.some(it=>it.actId===a.id)||s.acts.length===1?'disabled':''}>${I.trash}</button>
       </div>`).join('')}</div>
-      <p class="note" style="margin-top:10px">Hold and drag to change the order.</p>
+      <p class="note" style="margin-top:10px">Drag the handles to change the order.</p>
       ${S.renaming!=null ? `<div style="margin-top:14px;display:flex;flex-direction:column;gap:8px"><input class="field" id="actname" value="${esc(S.renaming>=0?s.acts[S.renaming].name:'')}" placeholder="Band name" aria-label="Band name">${S.renaming>=0 && s.acts[S.renaming].set ? `<input class="field" id="actset" value="${esc(s.acts[S.renaming].set)}" placeholder="Set name, like Set 2 or Encore" aria-label="Set name">` : ''}<button class="wide solid" data-a="actSave">${S.renaming>=0?'Save':'Add act'}</button></div>` : `<div style="display:flex;flex-direction:column;gap:8px;margin-top:14px"><button class="wide" data-a="actAdd">+ Add an act</button><button class="wide" data-a="actAddSet">+ Add another set for ${esc(act().name)}</button></div>`}
       <p class="note" style="margin-top:14px">${(() => { const have = [...new Set(s.acts.map(a=>a.name))].filter(n => cat(n)); return have.length ? 'Song lists loaded for ' + esc(have.join(', ')) + '. ' : ''; })()}Any act without a list still works; you just type the titles.</p>
     </div>
@@ -599,9 +621,10 @@ function itemHTML(sh){
   const a = actById(it.actId), n = orderedItems().filter(i=>i.actId===it.actId).indexOf(it) + 1;
   const an = analyze(S.show, a ? a.name : ''), row = an.rows.find(r => r.it === it);
   const setl = an.ref.kind === 'setlist';
-  const why = { strong: 'Your note + ' + (setl ? 'setlist.fm order' : 'tour order'), setlist: 'setlist.fm order', lyrics: 'Your lyric note', tour: 'Tour order guess', conflict: 'Your lyric note' };
+  const lyrTag = row && row.src === 'genius' ? 'Lyrics · Genius' : 'Lyrics · title in note';
+  const why = { strong: lyrTag + (setl ? ' + setlist' : ''), setlist: 'Setlist order', lyrics: lyrTag, tour: 'Guess · recent order', conflict: lyrTag };
   const sugs = !it.title && row && !it.sugOff && row.title ? [{ t: row.title, k: row.kind, w: why[row.kind] || '' }] : [];
-  if (sugs.length && row.alt) sugs.push({ t: row.alt, k: setl ? 'setlist' : 'tour', w: setl ? 'setlist.fm order' : 'Tour order guess' });
+  if (sugs.length && row.alt) sugs.push({ t: row.alt, k: setl ? 'setlist' : 'tour', w: setl ? 'Setlist order' : 'Guess · recent order' });
   const d = pickerData(a, sh.q, it.id), q = (sh.q||'').trim();
   const exact = q && d.all.some(t=>t.toLowerCase()===q.toLowerCase());
   const skip = new Set(sugs.map(x => x.t));
@@ -735,9 +758,7 @@ function bindDrag(box, onDrop){
     row.addEventListener('pointerdown', e => {
       if (e.button) return;
       if (e.target.closest('[data-grip]')) { e.preventDefault(); begin(e); return; }
-      if (e.target.closest('.mini, .flagbtn')) return;
-      start = { x: e.clientX, y: e.clientY };
-      hold = setTimeout(() => { hold = null; begin(e); }, 420);
+      // Only the handle drags; holding a row no longer does (too easy to trigger by accident).
     });
     row.addEventListener('pointermove', e => { if (hold && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) { clearTimeout(hold); hold = null; } });
     const cancel = () => { if (hold) { clearTimeout(hold); hold = null; } };
@@ -877,6 +898,7 @@ document.addEventListener('click', async e => {
     case 'spCreate': spCreate(); break;
     case 'spUpdate': spUpdate(); break;
     case 'askReset': S.sheet = {type:'reset'}; renderLayer(); break;
+    case 'editOrder': S.editOrder = !S.editOrder; renderView(); break;
     case 'flagAct': { const x = actById(el.dataset.act); if (x) { x.incomplete = !x.incomplete; save(); renderView(); if (x.incomplete) toast(actLabel(x) + ' flagged as incomplete. Songs you missed will come from setlist.fm.'); } break; }
     case 'settings': S.helperMsg = ''; S.pushMsg = ''; S.sheet = {type:'settings'}; renderLayer(); break;
     case 'saveSettings': readSettingsInputs(); await saveSettings(); S.sheet = null; renderLayer(); toast('Settings saved.'); runLyrics(); autoCheck(); syncWatch().catch(()=>{}); break;
@@ -1241,23 +1263,32 @@ function analyze(sh, band){
   const incomplete = acts.some(a => a.incomplete);
   const rows = items.map(it => ({ it, r: -1, kind: it.title ? 'named' : null, title: null, alt: null }));
   const find = (t, lo, hi) => { const k = nrm(t); for (let j = Math.max(0, lo); j <= Math.min(R.length - 1, hi); j++) if (!used[j] && nrm(R[j].title) === k) return j; return -1; };
-  const lyr = it => (it.lyr && it.lyr.note === (it.note || '').trim() && it.lyr.band === band) ? it.lyr.hits : [];
+  // Titles of this band's songs that appear word for word in your note (works offline, no Genius needed).
+  const pool = [...new Set([...R.map(x => x.title), ...((cat(band) || {}).tour || []), ...((cat(band) || {}).extra || [])])];
+  const words = t => ' ' + String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\([^()]*cover\)/g, '').replace(/[’']/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const inNote = it => { const n = words(it.note); if (n.trim() === '') return []; return pool.filter(t => { const w = words(t); return w.trim().length >= 3 && n.includes(w); }).sort((a, b) => words(b).length - words(a).length); };
+  const genius = it => (it.lyr && it.lyr.note === (it.note || '').trim() && it.lyr.band === band) ? it.lyr.hits : [];
+  const srcOf = new Map(); // item id → 'title' (title is in your note) or 'genius' (lyric search)
+  const lyr = it => { const a = inNote(it), g = genius(it).filter(t => !a.some(x => nrm(x) === nrm(t))); srcOf.set(it.id, a.length ? 'title' : g.length ? 'genius' : null); return [...a, ...g]; };
   const open = row => !row.it.title && row.r < 0 && !row.it.sugOff;
   // 1. songs you named
   let last = -1;
   for (const row of rows) { if (!row.it.title) continue; let j = find(row.it.title, last + 1, R.length - 1); if (j < 0) j = find(row.it.title, 0, R.length - 1); if (j >= 0) { used[j] = true; row.r = j; last = Math.max(last, j); } }
+  // Tour order is only a guess. If you named songs that aren't in it, or named them out of its order, the band changed the set: don't guess from it.
+  const namedR = rows.filter(r => r.kind === 'named');
+  const offTour = ref.kind === 'tour' && namedR.some(r => r.r < 0);
+  const outOfOrder = ref.kind === 'tour' && namedR.filter(r => r.r >= 0).some((r, k, A) => k && r.r < A[k - 1].r);
+  const shuffled = offTour || outOfOrder;
   const win = i => { let p = -1, q = R.length; for (let k = i - 1; k >= 0; k--) if (rows[k].r >= 0) { p = rows[k].r; break; } for (let k = i + 1; k < rows.length; k++) if (rows[k].r >= 0) { q = rows[k].r; break; } return [p, q]; };
   // 2. lyric notes whose song sits in the gap where the capture is
   for (let pass = 0; pass < 3; pass++) {
     let changed = false;
     rows.forEach((row, i) => { if (!open(row)) return; const [p, q] = win(i);
-      for (const t of lyr(row.it)) { const j = find(t, p + 1, q - 1); if (j >= 0) { used[j] = true; row.r = j; row.kind = 'strong'; row.title = R[j].title; changed = true; break; } } });
+      for (const t of lyr(row.it)) { const j = find(t, p + 1, q - 1); if (j >= 0) { used[j] = true; row.r = j; row.kind = shuffled ? 'lyrics' : 'strong'; row.title = R[j].title; changed = true; break; } } });
     if (!changed) break;
   }
   // 3. by position, when the gap between named songs is exactly as long as the run of unnamed captures.
   // Skipped for tour order when the songs you named didn't follow it (the band shuffled the set).
-  const anchored = rows.filter(r => r.r >= 0 && r.kind === 'named').map(r => r.r);
-  const shuffled = ref.kind === 'tour' && anchored.some((r, k) => k && r < anchored[k - 1]);
   for (let i = 0; i < rows.length && !shuffled;) {
     if (rows[i].r >= 0 || rows[i].it.title) { i++; continue; }
     let j = i; while (j < rows.length && rows[j].r < 0 && !rows[j].it.title) j++;
@@ -1279,6 +1310,7 @@ function analyze(sh, band){
   }
   // 4. a lyric match with nothing else to go on
   for (const row of rows) if (open(row) && row.r < 0) { const L = lyr(row.it); if (L.length) { row.kind = 'lyrics'; row.title = L[0]; } }
+  for (const row of rows) { if (!row.it.title) lyr(row.it); row.src = srcOf.get(row.it.id) || null; }
   // 5. posted songs nobody logged (only for a band you saw)
   const missed = [];
   if (ref.kind === 'setlist' && (items.length || incomplete)) R.forEach((x, j) => {
@@ -1286,7 +1318,7 @@ function analyze(sh, band){
     const byName = acts.find(a => a.set && nrm(a.set) === nrm(x.set));
     missed.push({ j, title: x.title, actId: acts.length === 1 ? acts[0].id : (byName || acts[Math.min(x.si || 0, acts.length - 1)]).id, key: band + '|' + nrm(x.title) });
   });
-  return { band, acts, rows, ref, missed, incomplete };
+  return { band, acts, rows, ref, missed, incomplete, shuffled };
 }
 function analyzeAll(){ const m = new Map(); for (const b of bandNames(S.show)) { const an = analyze(S.show, b); an.rows.forEach(r => m.set(r.it.id, r)); } return m; }
 function mergedSeq(an){
@@ -1295,26 +1327,30 @@ function mergedSeq(an){
   for (const m of an.missed) { let at = 0; seq.forEach((e, k) => { if (e.r >= 0 && e.r < m.j) at = k + 1; }); seq.splice(at, 0, { type: 'missed', r: m.j, title: m.title, key: m.key, actId: m.actId, off: off.has(m.key) }); }
   return seq;
 }
-const FROM = { strong: 'Lyric note + order', setlist: 'setlist.fm order', tour: 'Tour order', lyrics: 'Lyric note', conflict: 'Lyric note', 'setlist.fm': 'setlist.fm' };
+const FROM = { strong: 'your note + order', setlist: 'setlist.fm order', tour: 'tour order', lyrics: 'your note', conflict: 'your note', 'setlist.fm': 'setlist.fm' };
+// One tag per song saying where its name comes from: Lyrics (your note), Setlist (setlist.fm order),
+// Guess (tour order), You named it, or From setlist.fm (a song you missed).
+function noteSrc(row){ return row && row.src === 'genius' ? 'Lyrics match (Genius)' : 'Song title in your note'; }
 function describe(e, an){ // → { title, sub, pill, cls }
   const setl = an.ref.kind === 'setlist', ord = setl ? 'setlist.fm order' : 'tour order';
-  if (e.type === 'missed') return { title: e.title, sub: e.off ? 'From setlist.fm · tap to put it back' : 'You missed it · from setlist.fm', pill: e.off ? 'Left out' : 'Added', cls: '' };
+  if (e.type === 'missed') return { title: e.title, sub: e.off ? 'Left out · tap to put it back' : 'You missed it · on setlist.fm', pill: e.off ? 'Left out' : 'From setlist.fm', cls: '' };
   const it = e.it, row = e.row, when = it.ts ? fmtTime(it.ts) + ' · ' : '';
   const q = it.note ? ` “${it.note.length > 28 ? it.note.slice(0, 27) + '…' : it.note}”` : '';
   if (it.title) {
-    const how = it.missed ? 'From setlist.fm' : it.manual ? 'You picked it' : (FROM[it.from] ? 'Matched by ' + FROM[it.from].toLowerCase() : 'Named');
-    if (setl) return row.r >= 0 ? { title: it.title, sub: when + how, pill: 'Confirmed', cls: 'ok' } : { title: it.title, sub: when + 'Not on the posted setlist', pill: 'Check', cls: 'warn' };
-    return { title: it.title, sub: when + how, pill: '', cls: '' };
+    if (it.missed) return { title: it.title, sub: 'You missed it · on setlist.fm', pill: 'From setlist.fm', cls: '' };
+    const how = it.manual || !it.from ? 'You named it' : it.from === 'tour' ? 'Guess' : it.from === 'setlist' ? 'Setlist' : 'Lyrics';
+    if (setl && row.r < 0) return { title: it.title, sub: when + 'Not on the posted setlist', pill: 'Check', cls: 'warn' };
+    return { title: it.title, sub: when + (setl ? 'Matches setlist.fm' : how === 'You named it' ? 'You picked it' : 'Accepted suggestion'), pill: how, cls: how === 'Lyrics' || (setl && row.r >= 0) ? 'ok' : '' };
   }
   if (it.sugOff) return { title: null, sub: when + 'Left unnamed', pill: 'Unnamed', cls: 'need' };
   switch (row.kind) {
-    case 'strong': return { title: row.title, sub: when + 'Your note' + q + ' + ' + ord, pill: 'Confirmed', cls: 'ok' };
-    case 'setlist': return { title: row.title, sub: when + 'From setlist.fm order', pill: 'Likely', cls: '' };
-    case 'lyrics': return { title: row.title, sub: when + 'From your note' + q, pill: 'Likely', cls: '' };
-    case 'tour': return { title: row.title, sub: when + 'Guess from tour order', pill: 'Check', cls: 'warn' };
-    case 'conflict': return { title: row.title, sub: when + `Your note says this · ${ord} says “${row.alt}”`, pill: 'Check', cls: 'warn' };
+    case 'strong': return { title: row.title, sub: when + noteSrc(row) + q + ' · fits ' + ord, pill: setl ? 'Lyrics + setlist' : 'Lyrics', cls: 'ok' };
+    case 'lyrics': return { title: row.title, sub: when + noteSrc(row) + q, pill: 'Lyrics', cls: 'ok' };
+    case 'setlist': return { title: row.title, sub: when + 'Its spot in the setlist.fm order', pill: 'Setlist', cls: '' };
+    case 'tour': return { title: row.title, sub: when + 'Guess from the band’s recent order', pill: 'Guess', cls: 'warn' };
+    case 'conflict': return { title: row.title, sub: when + `${noteSrc(row)}${q} · ${ord} says “${row.alt}”`, pill: 'Check', cls: 'warn' };
   }
-  return { title: null, sub: when + (it.note ? 'No match for' + q : 'No match yet'), pill: 'Unnamed', cls: 'need' };
+  return { title: null, sub: when + (it.note ? 'No match for' + q : 'No note to match'), pill: 'Unnamed', cls: 'need' };
 }
 // Writes the review into the show: suggested names become titles, missed songs become songs.
 function applyReview(){
@@ -1344,7 +1380,7 @@ function reviewStats(){
     for (const e of mergedSeq(an)) { const d = describe(e, an);
       if (e.type === 'missed') { if (!e.off) added++; continue; }
       if (!e.it.title && d.title) named++;
-      if (d.pill === 'Check') check++; if (d.pill === 'Unnamed') unnamed++; } }
+      if (d.pill === 'Check' || (!e.it.title && d.pill === 'Guess')) check++; if (d.pill === 'Unnamed') unnamed++; } }
   return { named, added, check, unnamed };
 }
 function renderReview(){
@@ -1367,7 +1403,7 @@ function renderReview(){
   for (const b of bands) {
     const an = analyze(s, b), seq = mergedSeq(an); if (!seq.length) continue;
     const p = s.posted && s.posted[b];
-    sections += `<h3 class="acth"><span>${esc(b)}</span>${p && p.found ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">setlist.fm ↗</a>` : `<span class="m">${an.ref.kind === 'tour' ? 'no setlist yet · tour order' : 'no setlist yet'}</span>`}</h3>`;
+    sections += `<h3 class="acth"><span>${esc(b)}</span>${p && p.found ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">setlist.fm ↗</a>` : `<span class="m">${an.ref.kind === 'tour' ? (an.shuffled ? 'no setlist yet · set changed, no order guesses' : 'no setlist yet · guesses from recent order') : 'no setlist yet'}</span>`}</h3>`;
     let n = 0, lastAct = null;
     for (const e of seq) {
       const a = actById(e.actId);
