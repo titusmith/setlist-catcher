@@ -146,6 +146,12 @@ body.dragging-now{user-select:none;-webkit-user-select:none}
 .chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .dragbox.editing .drow{background:var(--surface)}
 .emptyact{padding:12px 0;font-size:12px;color:var(--faint);border-bottom:1px solid var(--line)}
+.noteline{display:flex;align-items:center;gap:4px;min-height:44px;margin:-6px 0}
+.noteline p{margin:0;color:var(--muted);flex:1;min-width:0}
+.iconbtn{width:44px;height:44px;flex:none;border:none;background:transparent;color:var(--muted);display:flex;align-items:center;justify-content:center;border-radius:10px}
+.linkbtn{min-height:44px;padding:0;border:none;background:transparent;color:var(--muted);display:inline-flex;align-items:center;gap:8px;font-size:14px}
+.wide.playing{border-color:var(--rec);color:var(--rec)}
+.searchwrap{position:sticky;top:-4px;z-index:2;background:var(--surface);padding:16px 0 8px;margin-top:-4px}
 .acts2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .acts2 .wide{width:auto;min-height:44px;font-size:14px}
 .opt .tag.ok{color:var(--ok)}
@@ -313,6 +319,7 @@ const I = {
   grip:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
   eye:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   checkc:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor" stroke="none"/><path d="M7.5 12.5l3 3 6-6.5" stroke="var(--bg)" stroke-width="2.4"/></svg>',
+  stop:'<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>',
   pen:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></svg>',
   flag:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h11l-1.5 4L16 12H5"/></svg>',
   gear:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -347,11 +354,19 @@ async function recordClip(item){
   setTimeout(() => rec.state !== 'inactive' && rec.stop(), CLIP_MS);
 }
 let player = null;
-async function play(clipId){
+function stopPlay(){
   if (player) { player.pause(); URL.revokeObjectURL(player.src); player = null; }
+  if (S.playing) { S.playing = null; renderLayer(); }
+}
+async function play(clipId){
+  if (S.playing === clipId) { stopPlay(); return; } // tapping again stops it
+  stopPlay();
   const blob = await DB.get('clips', clipId).catch(()=>null);
   if (!blob) { toast('That clip isn’t on this phone.'); return; }
-  player = new Audio(URL.createObjectURL(blob)); player.play().catch(()=>toast('Couldn’t play that clip.'));
+  const a = player = new Audio(URL.createObjectURL(blob));
+  a.onended = () => { if (player === a) stopPlay(); };
+  S.playing = clipId; renderLayer();
+  a.play().catch(() => { if (player === a) stopPlay(); toast('Couldn’t play that clip.'); });
 }
 
 /* ---------- wake lock ---------- */
@@ -637,15 +652,12 @@ function itemHTML(sh){
   return `<div class="scrim" data-a="closeSheet"><div class="sheet tall" data-stop>
     <div class="sh-head">
       <div class="sh-title"><div><div class="eyebrow">Song ${n} · ${esc(actLabel(a))} · ${it.ts ? fmtTime(it.ts) : 'from setlist.fm'}</div><h2>${esc(it.title || 'Which song was it?')}</h2></div><button class="x" data-a="closeSheet" aria-label="Close">${I.x}</button></div>
-      ${it.note ? `<p style="margin:0;color:var(--muted)">“${esc(it.note)}”</p>` : ''}
-      <div class="acts2">
-        ${it.clipId ? `<button class="wide" data-a="play" data-id="${it.id}">${I.wave} Play clip</button>` : ''}
-        ${it.voiceId ? `<button class="wide" data-a="playVoice" data-id="${it.id}">${I.mic} Voice note</button>` : ''}
-        <button class="wide" data-a="note" data-id="${it.id}">${I.pen} ${it.note||it.voiceId?'Edit note':'Add note'}</button>
-      </div>
-      <label class="search">${I.search}<input id="q" type="search" autocomplete="off" placeholder="Search ${esc(a ? a.name : '')} songs" value="${esc(sh.q||'')}" aria-label="Search songs"></label>
+      <div class="noteline">${it.note ? `<p>“${esc(it.note)}”</p><button class="iconbtn" data-a="note" data-id="${it.id}" aria-label="Edit note">${I.pen}</button>` : `<button class="linkbtn" data-a="note" data-id="${it.id}">${I.pen} Add a note</button>`}</div>
+      ${it.clipId ? (S.playing === it.clipId ? `<button class="wide playing" data-a="play" data-id="${it.id}">${I.stop} Stop clip</button>` : `<button class="wide" data-a="play" data-id="${it.id}">${I.wave} Play clip</button>`) : ''}
+      ${it.voiceId ? (S.playing === it.voiceId ? `<button class="wide playing" data-a="playVoice" data-id="${it.id}">${I.stop} Stop voice note</button>` : `<button class="wide" data-a="playVoice" data-id="${it.id}">${I.mic} Play voice note</button>`) : ''}
     </div>
     <div class="sh-body">
+      <div class="searchwrap"><label class="search">${I.search}<input id="q" type="search" autocomplete="off" placeholder="Search ${esc(a ? a.name : '')} songs" value="${esc(sh.q||'')}" aria-label="Search songs"></label></div>
       ${!q && sugs.length ? `<div class="group eyebrow">Suggested</div>` + sugs.map(x => opt(x.t, '', x.w, 'useSug', x.k)).join('') : ''}
       ${!q && d.likely.length ? `<div class="group eyebrow">Likely songs</div><div class="w" style="font-size:12px;color:var(--muted)">${esc(d.why)}</div>` + d.likely.filter(l => !skip.has(l.t)).map(l => opt(l.t, l.next ? ' next' : '', '')).join('') : ''}
       ${q && !exact ? `<button class="opt" data-a="pick" data-t="${esc(q)}"><span><span class="t">Use “${esc(q)}”</span><br><span class="w">For a new or unreleased song, or a cover</span></span></button>` : ''}
@@ -868,7 +880,7 @@ document.addEventListener('click', async e => {
     case 'pick': addManual(el.dataset.t, S.sheet.itemId); break;
     case 'clearName': if (it) { it.title = null; it.manual = false; it.from = null; it.sp = undefined; it.sugOff = true; S.sheet = null; save(); render(); } break;
     case 'recordInstead': S.sheet = null; capture(); break;
-    case 'closeSheet': if (e.target === el || el.tagName === 'BUTTON') { S.sheet = null; S.renaming = null; renderLayer(); } break;
+    case 'closeSheet': if (e.target === el || el.tagName === 'BUTTON') { S.sheet = null; S.renaming = null; if (player) { player.pause(); URL.revokeObjectURL(player.src); player = null; } S.playing = null; renderLayer(); } break;
     case 'toastUndo': { const u = S.toast && S.toast.undo; S.toast = null; if (u) u(); renderLayer(); break; }
     case 'toSetlist': S.view = 'setlist'; render(); break;
     case 'toCapture': S.view = 'capture'; render(); wake(); break;
